@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Evolution Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Inter', sans-serif; user-select: none; }
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 0; }
+        
+        .ui-layer { position: absolute; z-index: 20; pointer-events: none; }
+        .interactive { pointer-events: auto; }
+        
+        .glass {
+            background: rgba(10, 10, 10, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap');
+        .digital { font-family: 'Chakra Petch', monospace; }
+
+        /* Input Styling */
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; height: 14px; width: 14px;
+            border-radius: 50%; background: #22d3ee; margin-top: -5px; cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px; background: #334155; border-radius: 2px;
+        }
+        
+        /* Number Input Customization */
+        input[type=number] {
+            background: rgba(0,0,0,0.6);
+            border: 1px solid #334155;
+            color: #22d3ee;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-family: 'Chakra Petch', monospace;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        input[type=number]:focus { 
+            outline: none; 
+            border-color: #22d3ee; 
+            background: rgba(34, 211, 238, 0.1);
+        }
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+
+        .rank-text {
+            background: linear-gradient(to right, #22d3ee, #a855f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <!-- TOP UI -->
+    <div class="ui-layer top-0 left-0 w-full p-3 flex flex-col gap-3">
+        
+        <div class="flex justify-between items-start">
+            <!-- Intelligence Panel -->
+            <div class="glass rounded-xl p-3 w-52 interactive flex flex-col gap-1">
+                <div class="flex justify-between items-baseline">
+                    <span class="text-[10px] text-slate-400 uppercase tracking-wider">AI Intelligence</span>
+                    <span class="text-[10px] text-cyan-400" id="iq-percent">0%</span>
+                </div>
+                <div id="rank-display" class="text-lg font-bold rank-text digital leading-none">Initializing...</div>
+                
+                <div class="w-full bg-slate-800 h-1.5 mt-1 rounded-full overflow-hidden">
+                    <div id="iq-bar" class="h-full bg-gradient-to-r from-cyan-500 to-purple-500 w-0 transition-all duration-500"></div>
+                </div>
+            </div>
+
+            <!-- Time Panel -->
+            <div class="glass rounded-xl px-4 py-2 flex flex-col items-end interactive min-w-[140px]">
+                <span class="text-[9px] text-cyan-400 uppercase tracking-widest">Simulation Time</span>
+                <div id="clock-display" class="text-xl font-bold text-white digital tracking-widest">00:00:00</div>
+                <div id="day-display" class="text-xs text-slate-400 digital">Day 1</div>
+            </div>
+        </div>
+
+        <!-- Minimap -->
+        <div class="self-end glass p-1 rounded-lg shadow-2xl interactive transition-all duration-300" id="map-container">
+            <canvas id="minimap" width="120" height="120" class="block rounded bg-slate-950"></canvas>
+        </div>
+    </div>
+
+    <!-- CENTER TOAST -->
+    <div class="ui-layer inset-0 flex items-center justify-center pointer-events-none">
+        <div id="toast" class="bg-black/80 text-white px-6 py-3 rounded-full text-xl font-bold digital tracking-wider opacity-0 transition-all duration-300 transform scale-90 border border-cyan-500/30 backdrop-blur-sm">
+            START
+        </div>
+    </div>
+
+    <!-- BOTTOM CONTROLS -->
+    <div class="ui-layer bottom-0 w-full p-4 pb-8 flex flex-col gap-3 interactive bg-gradient-to-t from-black/90 to-transparent">
+        
+        <!-- Controls Row -->
+        <div class="flex gap-3 items-end flex-wrap justify-center sm:justify-start">
+            
+            <!-- Sound Toggle -->
+            <button id="sound-btn" class="glass h-14 w-14 rounded-xl flex flex-col items-center justify-center text-cyan-400 active:scale-95 transition shadow-lg group shrink-0 hover:bg-white/5">
+                <i data-lucide="volume-x" class="w-5 h-5 mb-1 group-hover:text-white transition" id="sound-icon"></i>
+                <span class="text-[8px] font-bold tracking-wider" id="sound-label">MUTE</span>
+            </button>
+
+            <!-- Camera Toggle -->
+            <button id="cam-btn" class="glass h-14 w-16 rounded-xl flex flex-col items-center justify-center text-cyan-400 active:scale-95 transition shadow-lg group shrink-0 hover:bg-white/5">
+                <i data-lucide="video" class="w-5 h-5 mb-1 group-hover:text-white transition"></i>
+                <span class="text-[9px] font-bold tracking-wider" id="cam-label">DRONE</span>
+            </button>
+
+            <!-- Speed Input -->
+            <div class="glass h-14 rounded-xl flex flex-col justify-center px-3 min-w-[80px] shrink-0">
+                <label class="text-[9px] text-slate-400 uppercase tracking-wider mb-1">Speed (x)</label>
+                <input type="number" id="speed-input" value="1" min="1" max="99999999" class="w-24 text-center text-sm h-7">
+            </div>
+
+            <!-- Map Settings -->
+            <div class="glass h-14 rounded-xl flex items-center px-4 gap-4 flex-1 max-w-sm">
+                
+                <!-- Map Size -->
+                <div class="flex flex-col justify-center w-20">
+                    <label class="text-[9px] text-slate-400 uppercase tracking-wider mb-1">Map Size</label>
+                    <input type="number" id="map-size-input" value="15" min="5" max="100" class="w-full text-center text-xs h-6 border-slate-600 text-white">
+                </div>
+
+                <!-- Reset/Apply -->
+                <button id="apply-btn" class="ml-auto h-9 px-4 bg-cyan-600 rounded-lg text-[10px] font-bold text-white hover:bg-cyan-500 transition shadow-lg shadow-cyan-900/20 flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                    NEW MAZE
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // --- AI RANKS ---
+        const IQ_LEVELS = [
+            { pct: 0,  title: "Newborn" },
+            { pct: 15, title: "Trial & Error" },
+            { pct: 30, title: "Mouse" },
+            { pct: 50, title: "Human" },
+            { pct: 70, title: "Expert" },
+            { pct: 90, title: "Supercomputer" },
+            { pct: 98, title: "Singularity" }
+        ];
+
+        // --- CONFIG ---
+        const TILE_SIZE = 4;
+        const WALL_HEIGHT = 3;
+        const BASE_MOVE_SPEED = 0.15; 
+        
+        // --- STATE ---
+        let GRID_SIZE = 15;
+        let map = [];
+        let qTable = {};
+        let startPos = {x:1, y:1};
+        let optimalSteps = 0;
+
+        let bot = {
+            x: 1, y: 1,
+            tx: 1, ty: 1,
+            angle: 0, targetAngle: 0,
+            moving: false,
+            stepsTaken: 0
+        };
+
+        let sim = {
+            episode: 0,
+            epsilon: 1.0,
+            viewMode: 0, // 0=Drone(Top), 1=FPV
+            totalSeconds: 0,
+            timeMultiplier: 1,
+        };
+
+        // --- AUDIO SYSTEM (Procedural Ambience) ---
+        const audio = {
+            ctx: null,
+            gain: null,
+            isPlaying: false
+        };
+
+        function toggleAudio() {
+            if(!audio.ctx) {
+                // Init Audio Context on first user interaction
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audio.ctx = new AudioContext();
+                
+                // Create Brown Noise for deep space drone
+                const bufferSize = audio.ctx.sampleRate * 2; // 2 seconds buffer
+                const buffer = audio.ctx.createBuffer(1, bufferSize, audio.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                let lastOut = 0;
+                
+                // Generate Brownian noise
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    data[i] = (lastOut + (0.02 * white)) / 1.02;
+                    lastOut = data[i];
+                    data[i] *= 3.5; // Compensate for gain loss
+                }
+
+                const noise = audio.ctx.createBufferSource();
+                noise.buffer = buffer;
+                noise.loop = true;
+                
+                // Low pass filter to make it rumble
+                const filter = audio.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 120;
+                
+                audio.gain = audio.ctx.createGain();
+                audio.gain.gain.value = 0.4; // Volume
+                
+                noise.connect(filter);
+                filter.connect(audio.gain);
+                audio.gain.connect(audio.ctx.destination);
+                noise.start();
+                audio.isPlaying = true;
+            } else {
+                if(audio.ctx.state === 'suspended') audio.ctx.resume();
+                
+                if(audio.isPlaying) {
+                    // Mute
+                    audio.gain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.1);
+                    audio.isPlaying = false;
+                } else {
+                    // Unmute
+                    audio.gain.gain.setTargetAtTime(0.4, audio.ctx.currentTime, 0.1);
+                    audio.isPlaying = true;
+                }
+            }
+            updateAudioUI();
+        }
+
+        function updateAudioUI() {
+            const btn = document.getElementById('sound-btn');
+            const label = document.getElementById('sound-label');
+            const icon = document.getElementById('sound-icon');
+            
+            // Re-render icon (since Lucide replaces SVGs, we need to handle careful DOM updates or just text)
+            // Simpler approach: Change innerHTML of parent or use Lucide classes logic
+            // For this snippet, we'll just toggle classes or text
+            if(audio.isPlaying) {
+                label.innerText = "ON";
+                label.classList.add('text-cyan-400');
+                btn.innerHTML = `<i data-lucide="volume-2" class="w-5 h-5 mb-1 text-cyan-400"></i><span class="text-[8px] font-bold tracking-wider text-cyan-400">ON</span>`;
+            } else {
+                label.innerText = "MUTE";
+                label.classList.remove('text-cyan-400');
+                btn.innerHTML = `<i data-lucide="volume-x" class="w-5 h-5 mb-1"></i><span class="text-[8px] font-bold tracking-wider">MUTE</span>`;
+            }
+            lucide.createIcons();
+        }
+
+        // --- MAZE GENERATION ---
+        function generateMaze(size) {
+            if(size % 2 === 0) size++;
+            GRID_SIZE = size;
+
+            const grid = Array(size).fill().map(() => Array(size).fill(1));
+            const stack = [{x:1, y:1}];
+            grid[1][1] = 0;
+            
+            const dirs = [{x:0,y:-2}, {x:0,y:2}, {x:-2,y:0}, {x:2,y:0}];
+
+            while(stack.length) {
+                const cur = stack[stack.length-1];
+                dirs.sort(() => Math.random() - 0.5);
+                let carved = false;
+
+                for(let d of dirs) {
+                    const nx = cur.x + d.x, ny = cur.y + d.y;
+                    if(nx>0 && nx<size-1 && ny>0 && ny<size-1 && grid[ny][nx] === 1) {
+                        grid[ny][nx] = 0;
+                        grid[cur.y + d.y/2][cur.x + d.x/2] = 0;
+                        stack.push({x:nx, y:ny});
+                        carved = true;
+                        break;
+                    }
+                }
+                if(!carved) stack.pop();
+            }
+            
+            // Goal BFS
+            let maxDist = 0;
+            let gx = 1, gy = 1;
+            const q = [{x:1, y:1, d:0}];
+            const visited = new Set(['1,1']);
+            
+            while(q.length) {
+                const c = q.shift();
+                if(c.d > maxDist) { maxDist = c.d; gx = c.x; gy = c.y; }
+                [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dx,dy]) => {
+                    const nx = c.x+dx, ny = c.y+dy;
+                    if(grid[ny] && grid[ny][nx] === 0 && !visited.has(`${nx},${ny}`)) {
+                        visited.add(`${nx},${ny}`);
+                        q.push({x:nx, y:ny, d:c.d+1});
+                    }
+                });
+            }
+
+            optimalSteps = maxDist;
+            grid[gy][gx] = 3;
+            grid[1][1] = 2;
+            return grid;
+        }
+
+        // --- THREE.JS SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020617); // Dark slate
+        scene.fog = new THREE.Fog(0x020617, 10, 80);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({antialias: true});
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const ambLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambLight);
+        
+        // Sun light for shadows
+        const dirLight = new THREE.DirectionalLight(0x22d3ee, 0.8);
+        dirLight.position.set(50, 80, 50);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.left = -100;
+        dirLight.shadow.camera.right = 100;
+        dirLight.shadow.camera.top = 100;
+        dirLight.shadow.camera.bottom = -100;
+        scene.add(dirLight);
+
+        const mazeGroup = new THREE.Group();
+        scene.add(mazeGroup);
+
+        // Bot Group
+        const botMesh = new THREE.Group();
+        
+        // Main Body
+        const body = new THREE.Mesh(
+            new THREE.BoxGeometry(2, 2, 2),
+            new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.2, metalness: 0.6 })
+        );
+        body.castShadow = true;
+        botMesh.add(body);
+        
+        // Visor (Face)
+        const face = new THREE.Mesh(
+            new THREE.BoxGeometry(1.6, 0.6, 0.2),
+            new THREE.MeshStandardMaterial({ color: 0x000000, roughness: 0.1, metalness: 0.8 })
+        );
+        face.position.set(0, 0.3, -1.01); // Front face (-Z)
+        botMesh.add(face);
+        
+        // Glowing Eyes
+        const eyeGeo = new THREE.BoxGeometry(0.4, 0.15, 0.1);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.4, 0.3, -1.15);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.4, 0.3, -1.15);
+        botMesh.add(leftEye);
+        botMesh.add(rightEye);
+        
+        // Backpack / Engine
+        const pack = new THREE.Mesh(
+            new THREE.BoxGeometry(1.2, 1.2, 0.5),
+            new THREE.MeshStandardMaterial({ color: 0x334155 })
+        );
+        pack.position.set(0, 0, 1.1);
+        botMesh.add(pack);
+
+        // Light
+        const botLight = new THREE.PointLight(0xfacc15, 1, 15);
+        botLight.position.y = 2;
+        botMesh.add(botLight);
+
+        scene.add(botMesh);
+
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2 });
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+
+        function buildMaze3D() {
+            while(mazeGroup.children.length) mazeGroup.remove(mazeGroup.children[0]);
+
+            const size = GRID_SIZE * TILE_SIZE;
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size), floorMat);
+            floor.rotation.x = -Math.PI/2;
+            floor.position.set(size/2 - TILE_SIZE/2, 0, size/2 - TILE_SIZE/2);
+            floor.receiveShadow = true;
+            mazeGroup.add(floor);
+
+            const geo = new THREE.BoxGeometry(TILE_SIZE, WALL_HEIGHT, TILE_SIZE);
+            
+            for(let y=0; y<GRID_SIZE; y++) {
+                for(let x=0; x<GRID_SIZE; x++) {
+                    if(map[y][x] === 1) {
+                        const w = new THREE.Mesh(geo, wallMat);
+                        w.position.set(x*TILE_SIZE, WALL_HEIGHT/2, y*TILE_SIZE);
+                        w.castShadow = true;
+                        w.receiveShadow = true;
+                        // Skyline variance
+                        w.scale.y = 0.7 + Math.random()*0.8;
+                        w.position.y = (WALL_HEIGHT * w.scale.y)/2;
+                        mazeGroup.add(w);
+                    } else if(map[y][x] === 3) {
+                        const g = new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,12,16), new THREE.MeshBasicMaterial({color:0x10b981, transparent:true, opacity:0.7}));
+                        g.position.set(x*TILE_SIZE, 6, y*TILE_SIZE);
+                        mazeGroup.add(g);
+                        const gl = new THREE.PointLight(0x10b981, 2, 20);
+                        gl.position.set(x*TILE_SIZE, 3, y*TILE_SIZE);
+                        mazeGroup.add(gl);
+                    }
+                }
+            }
+        }
+
+        // --- Q-LEARNING ---
+        function initQ() {
+            qTable = {};
+            for(let y=0; y<GRID_SIZE; y++) for(let x=0; x<GRID_SIZE; x++) {
+                if(map[y][x] !== 1) qTable[`${x},${y}`] = {u:0,d:0,l:0,r:0};
+            }
+        }
+        function getQ(x,y,a){ return (qTable[`${x},${y}`]||{})[a] || 0; }
+
+        function step() {
+            const acts = ['u','d','l','r'];
+            let action;
+            if(Math.random() < sim.epsilon) action = acts[Math.floor(Math.random()*4)];
+            else {
+                const qs = qTable[`${bot.x},${bot.y}`];
+                let max = -Infinity, best = [];
+                for(let a of acts) {
+                    if(qs[a]>max){ max=qs[a]; best=[a]; }
+                    else if(qs[a]===max) best.push(a);
+                }
+                action = best[Math.floor(Math.random()*best.length)];
+            }
+
+            let nx=bot.x, ny=bot.y;
+            if(action==='u') ny--;
+            if(action==='d') ny++;
+            if(action==='l') nx--;
+            if(action==='r') nx++;
+
+            let hit=false, goal=false, r=-0.1;
+            if(nx<0||nx>=GRID_SIZE||ny<0||ny>=GRID_SIZE||map[ny][nx]===1) {
+                r = -0.8; hit=true; nx=bot.x; ny=bot.y;
+            } else if(map[ny][nx]===3) {
+                r = 20; goal=true;
+            }
+
+            // Target Rotation
+            if(action==='u') bot.targetAngle = 0;         // North
+            if(action==='d') bot.targetAngle = Math.PI;   // South
+            if(action==='l') bot.targetAngle = Math.PI/2; // West (Left)
+            if(action==='r') bot.targetAngle = -Math.PI/2;// East (Right)
+
+            // Update Q
+            const oldQ = getQ(bot.x, bot.y, action);
+            const nextMax = Math.max(getQ(nx,ny,'u'), getQ(nx,ny,'d'), getQ(nx,ny,'l'), getQ(nx,ny,'r'));
+            qTable[`${bot.x},${bot.y}`][action] = oldQ + 0.2 * (r + 0.9 * nextMax - oldQ);
+
+            if(!hit) {
+                bot.x=nx; bot.y=ny;
+                bot.tx=nx; bot.ty=ny;
+                bot.moving=true;
+                bot.stepsTaken++;
+            }
+
+            if(goal) endEp(true);
+            else if(bot.stepsTaken > GRID_SIZE*GRID_SIZE*3) endEp(false);
+        }
+
+        function endEp(success) {
+            sim.episode++;
+            if(success) {
+                const pct = Math.min(100, (optimalSteps/bot.stepsTaken)*100);
+                updateRank(pct);
+                showToast(`GOAL! IQ: ${Math.round(pct)}%`);
+                sim.epsilon *= 0.9;
+            } else {
+                updateRank(0);
+                sim.epsilon *= 0.99;
+            }
+            
+            bot.x = startPos.x; bot.y = startPos.y;
+            bot.tx = startPos.x; bot.ty = startPos.y;
+            botMesh.position.set(startPos.x*TILE_SIZE, TILE_SIZE/2, startPos.y*TILE_SIZE);
+            bot.stepsTaken = 0;
+            bot.moving = false;
+        }
+
+        // --- LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            let speedMult = sim.timeMultiplier;
+            // Clamp max speed for logic loops to prevent freeze
+            const MAX_LOOPS = 500; 
+            
+            sim.totalSeconds += (1/60) * speedMult;
+            updateClockUI();
+
+            // If moving very fast, skip animation
+            if(speedMult > 20) {
+                 // Run logic loop X times
+                 let steps = Math.ceil(speedMult / 5);
+                 if(steps > MAX_LOOPS) steps = MAX_LOOPS;
+                 
+                 for(let i=0; i<steps; i++) {
+                     if(!bot.moving) step();
+                     // Instant move
+                     if(bot.moving) {
+                         botMesh.position.x = bot.tx*TILE_SIZE;
+                         botMesh.position.z = bot.ty*TILE_SIZE;
+                         botMesh.rotation.y = bot.targetAngle;
+                         bot.moving = false;
+                     }
+                 }
+            } else {
+                // Smooth Animation
+                if(!bot.moving) {
+                    step();
+                } else {
+                    const moveSpeed = BASE_MOVE_SPEED * speedMult;
+                    const dx = (bot.tx * TILE_SIZE) - botMesh.position.x;
+                    const dz = (bot.ty * TILE_SIZE) - botMesh.position.z;
+                    const dist = Math.sqrt(dx*dx + dz*dz);
+                    
+                    if(dist < moveSpeed) {
+                        botMesh.position.x = bot.tx * TILE_SIZE;
+                        botMesh.position.z = bot.ty * TILE_SIZE;
+                        bot.moving = false;
+                    } else {
+                        botMesh.position.x += (dx/dist) * moveSpeed;
+                        botMesh.position.z += (dz/dist) * moveSpeed;
+                    }
+                    
+                    let da = bot.targetAngle - botMesh.rotation.y;
+                    while(da > Math.PI) da -= Math.PI*2;
+                    while(da < -Math.PI) da += Math.PI*2;
+                    botMesh.rotation.y += da * 0.2 * speedMult;
+                }
+            }
+
+            updateCam();
+            drawMinimap();
+            renderer.render(scene, camera);
+        }
+
+        function updateClockUI() {
+            const t = Math.floor(sim.totalSeconds);
+            const days = Math.floor(t / 86400) + 1;
+            const rem = t % 86400;
+            const h = Math.floor(rem / 3600);
+            const m = Math.floor((rem % 3600) / 60);
+            const s = rem % 60;
+
+            document.getElementById('clock-display').innerText = 
+                `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+            document.getElementById('day-display').innerText = `Day ${days}`;
+        }
+
+        function updateRank(pct) {
+            let title = IQ_LEVELS[0].title;
+            for(let l of IQ_LEVELS) if(pct >= l.pct) title = l.title;
+            
+            document.getElementById('rank-display').innerText = title;
+            document.getElementById('iq-percent').innerText = Math.round(pct) + "%";
+            document.getElementById('iq-bar').style.width = pct + "%";
+        }
+
+        function updateCam() {
+            if(sim.viewMode === 0) {
+                // DRONE VIEW (Top-Down Strategic)
+                botMesh.visible = true;
+                const idealX = botMesh.position.x;
+                const idealZ = botMesh.position.z + (GRID_SIZE); 
+                const idealY = Math.max(20, GRID_SIZE * 1.5);
+                
+                camera.position.x += (idealX - camera.position.x) * 0.1;
+                camera.position.z += (idealZ - camera.position.z) * 0.1;
+                camera.position.y += (idealY - camera.position.y) * 0.1;
+                camera.lookAt(botMesh.position.x, 0, botMesh.position.z);
+            } else {
+                // FIRST PERSON VIEW
+                botMesh.visible = false; // Hide bot
+                
+                camera.position.copy(botMesh.position);
+                camera.position.y += 0.5; // Eye level
+                
+                const lx = botMesh.position.x - Math.sin(botMesh.rotation.y) * 10;
+                const lz = botMesh.position.z - Math.cos(botMesh.rotation.y) * 10;
+                
+                camera.lookAt(lx, botMesh.position.y + 0.5, lz);
+            }
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg; t.style.opacity=1; t.style.transform="scale(1)";
+            setTimeout(()=> { t.style.opacity=0; t.style.transform="scale(0.9)"; }, 1500);
+        }
+
+        function drawMinimap() {
+            const ctx = document.getElementById('minimap').getContext('2d');
+            const w = 120/GRID_SIZE;
+            ctx.clearRect(0,0,120,120);
+            for(let y=0;y<GRID_SIZE;y++){
+                for(let x=0;x<GRID_SIZE;x++){
+                    if(map[y][x]===1) { ctx.fillStyle='#1e293b'; ctx.fillRect(x*w,y*w,w,w); }
+                    else if(map[y][x]===3) { ctx.fillStyle='#10b981'; ctx.fillRect(x*w,y*w,w,w); }
+                    else {
+                        const q = Math.max(getQ(x,y,'u'),getQ(x,y,'d'),getQ(x,y,'l'),getQ(x,y,'r'));
+                        if(q>0.1) {
+                            ctx.fillStyle=`rgba(34,211,238,${Math.min(1,q/10)})`;
+                            ctx.fillRect(x*w,y*w,w,w);
+                        }
+                    }
+                }
+            }
+            ctx.fillStyle='#facc15';
+            ctx.beginPath(); ctx.arc(bot.x*w+w/2, bot.y*w+w/2, w/2.5, 0, Math.PI*2); ctx.fill();
+        }
+
+        function reset() {
+            const val = parseInt(document.getElementById('map-size-input').value);
+            const size = isNaN(val) ? 15 : Math.max(5, Math.min(100, val));
+            map = generateMaze(size);
+            initQ();
+            buildMaze3D();
+            sim.episode=0; sim.epsilon=1.0; sim.totalSeconds=0;
+            updateRank(0);
+            bot.x=startPos.x; bot.y=startPos.y; bot.tx=startPos.x; bot.ty=startPos.y;
+            botMesh.position.set(startPos.x*TILE_SIZE, TILE_SIZE/2, startPos.y*TILE_SIZE);
+            bot.moving=false;
+            showToast(`MAP SIZE: ${size}x${size}`);
+        }
+
+        document.getElementById('apply-btn').onclick = reset;
+        
+        document.getElementById('speed-input').addEventListener('input', (e) => {
+            let val = parseFloat(e.target.value);
+            if(isNaN(val) || val < 1) val = 1;
+            if(val > 99999999) val = 99999999;
+            sim.timeMultiplier = val;
+        });
+
+        document.getElementById('cam-btn').onclick = () => {
+            sim.viewMode = (sim.viewMode+1)%2;
+            const lbl = sim.viewMode===0 ? "DRONE" : "BOT EYE";
+            document.getElementById('cam-label').innerText = lbl;
+            showToast("CAMERA: " + lbl);
+        };
+
+        document.getElementById('sound-btn').onclick = toggleAudio;
+
+        window.onresize = () => {
+            camera.aspect = window.innerWidth/window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+
+        reset();
+        animate();
+
+    </script>
+</body>
+</html>
+
+
